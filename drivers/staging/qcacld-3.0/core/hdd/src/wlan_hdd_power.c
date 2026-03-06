@@ -1227,6 +1227,36 @@ static void hdd_update_conn_state_mask(struct hdd_adapter *adapter,
 }
 
 /**
+ * hdd_set_wlan_suspended() - Track system suspend of the wlan hardware
+ * @hdd_ctx: HDD context
+ * @suspended: true once the hardware is suspended
+ *
+ * The tx queues stay stopped for as long as the hardware is suspended. Keep
+ * the netdev watchdog of every adapter quiet for that time.
+ *
+ * Return: none
+ */
+static void hdd_set_wlan_suspended(struct hdd_context *hdd_ctx, bool suspended)
+{
+	wlan_net_dev_ref_dbgid dbgid = suspended ? NET_DEV_HOLD_SUSPEND_WLAN :
+						   NET_DEV_HOLD_RESUME_WLAN;
+	struct hdd_adapter *adapter, *next_adapter = NULL;
+	struct net_device *dev;
+
+	hdd_ctx->hdd_wlan_suspended = suspended;
+
+	hdd_for_each_adapter_dev_held_safe(hdd_ctx, adapter, next_adapter,
+					   dbgid) {
+		dev = adapter->dev;
+		dev->watchdog_timeo = suspended ? INT_MAX : HDD_TX_TIMEOUT;
+		/* The timer may have been rearmed with the suspend timeout */
+		if (!suspended && netif_running(dev) && netif_carrier_ok(dev))
+			__netdev_watchdog_up(dev);
+		hdd_adapter_dev_put_debug(adapter, dbgid);
+	}
+}
+
+/**
  * hdd_suspend_wlan() - Driver suspend function
  * @callback: Callback function to invoke when driver is ready to suspend
  * @callbackContext: Context to pass back to @callback function
@@ -1284,7 +1314,7 @@ hdd_suspend_wlan(void)
 	if (status != QDF_STATUS_SUCCESS)
 		return -EAGAIN;
 
-	hdd_ctx->hdd_wlan_suspended = true;
+	hdd_set_wlan_suspended(hdd_ctx, true);
 
 	hdd_configure_sar_sleep_index(hdd_ctx);
 
@@ -1318,7 +1348,7 @@ static int hdd_resume_wlan(void)
 		return -EINVAL;
 	}
 
-	hdd_ctx->hdd_wlan_suspended = false;
+	hdd_set_wlan_suspended(hdd_ctx, false);
 	hdd_wlan_suspend_resume_event(HDD_WLAN_EARLY_RESUME);
 
 	/*loop through all adapters. Concurrency */
@@ -1630,7 +1660,7 @@ QDF_STATUS hdd_wlan_re_init(void)
 	hdd_wlan_ssr_reinit_event();
 
 	if (hdd_ctx->hdd_wlan_suspended)
-		hdd_ctx->hdd_wlan_suspended = false;
+		hdd_set_wlan_suspended(hdd_ctx, false);
 
 	return QDF_STATUS_SUCCESS;
 
