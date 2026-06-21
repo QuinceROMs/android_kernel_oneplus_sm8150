@@ -78,6 +78,9 @@
 #include <asm/tlb.h>
 #include <asm/tlbflush.h>
 #include <asm/pgtable.h>
+#ifdef CONFIG_KSU_SUSFS_SUS_MAP
+#include <linux/susfs_def.h>
+#endif // #ifdef CONFIG_KSU_SUSFS_SUS_MAP
 
 #include "internal.h"
 
@@ -4361,6 +4364,12 @@ int __access_remote_vm(struct task_struct *tsk, struct mm_struct *mm,
 			bytes = ret;
 #endif
 		} else {
+#ifdef CONFIG_KSU_SUSFS_SUS_MAP
+			if (vma->vm_file && SUSFS_IS_INODE_SUS_MAP(file_inode(vma->vm_file))) {
+				put_page(page);
+				break;
+			}
+#endif // #ifdef CONFIG_KSU_SUSFS_SUS_MAP
 			bytes = len;
 			offset = addr & (PAGE_SIZE-1);
 			if (bytes > PAGE_SIZE-offset)
