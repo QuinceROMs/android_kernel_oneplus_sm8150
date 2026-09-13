@@ -91,6 +91,11 @@ static inline int is_mounted(struct vfsmount *mnt)
 }
 
 extern struct mount *__lookup_mnt(struct vfsmount *, struct dentry *);
+#ifdef CONFIG_KSU_SUSFS_SUS_MOUNT
+extern struct mount *lookup_visible_mnt(struct vfsmount *, struct dentry *);
+#else
+#define lookup_visible_mnt __lookup_mnt
+#endif
 
 extern int __legitimize_mnt(struct vfsmount *, unsigned);
 extern bool legitimize_mnt(struct vfsmount *, unsigned);

@@ -27,9 +27,9 @@
 #include <linux/bootmem.h>
 #include <linux/task_work.h>
 #include <linux/sched/task.h>
-#ifdef CONFIG_KSU_SUSFS_SUS_MOUNT
+#ifdef CONFIG_KSU_SUSFS
 #include <linux/susfs_def.h>
-#endif // #ifdef CONFIG_KSU_SUSFS_SUS_MOUNT
+#endif // #ifdef CONFIG_KSU_SUSFS
 
 #include "pnode.h"
 #include "internal.h"
@@ -826,6 +826,26 @@ struct mount *__lookup_mnt(struct vfsmount *mnt, struct dentry *dentry)
 	return NULL;
 }
 
+#ifdef CONFIG_KSU_SUSFS_SUS_MOUNT
+/*
+ * __lookup_mnt() for path walks. Processes marked with TIF_PROC_UMOUNTED never
+ * traverse the sus mounts, without us having to actually umount them. Mount
+ * propagation has to see all mounts and sticks to __lookup_mnt().
+ */
+struct mount *lookup_visible_mnt(struct vfsmount *mnt, struct dentry *dentry)
+{
+	struct mount *p;
+
+	if (!susfs_is_current_proc_umounted())
+		return __lookup_mnt(mnt, dentry);
+
+	hlist_for_each_entry_rcu(p, m_hash(mnt, dentry), mnt_hash)
+		if (p->mnt_id < DEFAULT_KSU_MNT_ID && &p->mnt_parent->mnt == mnt && p->mnt_mountpoint == dentry)
+			return p;
+	return NULL;
+}
+#endif // #ifdef CONFIG_KSU_SUSFS_SUS_MOUNT
+
 /*
  * lookup_mnt - Return the first child mount mounted at path
  *
@@ -851,7 +871,7 @@ struct vfsmount *lookup_mnt(const struct path *path)
 	rcu_read_lock();
 	do {
 		seq = read_seqbegin(&mount_lock);
-		child_mnt = __lookup_mnt(path->mnt, path->dentry);
+		child_mnt = lookup_visible_mnt(path->mnt, path->dentry);
 		m = child_mnt ? &child_mnt->mnt : NULL;
 	} while (!legitimize_mnt(m, seq));
 	rcu_read_unlock();
@@ -3859,7 +3879,7 @@ const struct proc_ns_operations mntns_operations = {
 	.owner		= mntns_owner,
 };
 
-#ifdef CONFIG_KSU_SUSFS_SUS_MOUNT
+#ifdef CONFIG_KSU_SUSFS
 /* - To retrieve the non sus mount id from mount */
 int susfs_get_non_sus_mnt_id_from_mnt(struct mount *orig_mnt) {
 	struct mount *mnt = orig_mnt;
@@ -3888,4 +3908,4 @@ struct vfsmount *susfs_get_non_sus_vfsmnt_from_vfsmnt(struct vfsmount *vfsmnt) {
 	unlock_mount_hash();
 	return &mnt->mnt;
 }
-#endif // #ifdef CONFIG_KSU_SUSFS_SUS_MOUNT
+#endif // #ifdef CONFIG_KSU_SUSFS

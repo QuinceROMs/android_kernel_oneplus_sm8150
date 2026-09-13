@@ -1458,7 +1458,7 @@ static bool __follow_mount_rcu(struct nameidata *nd, struct path *path,
 		if (!d_mountpoint(path->dentry))
 			return !(path->dentry->d_flags & DCACHE_NEED_AUTOMOUNT);
 
-		mounted = __lookup_mnt(path->mnt, path->dentry);
+		mounted = lookup_visible_mnt(path->mnt, path->dentry);
 		if (!mounted)
 			break;
 		path->mnt = &mounted->mnt;
@@ -1516,7 +1516,7 @@ static int follow_dotdot_rcu(struct nameidata *nd)
 	}
 	while (unlikely(d_mountpoint(nd->path.dentry))) {
 		struct mount *mounted;
-		mounted = __lookup_mnt(nd->path.mnt, nd->path.dentry);
+		mounted = lookup_visible_mnt(nd->path.mnt, nd->path.dentry);
 		if (unlikely(read_seqretry(&mount_lock, nd->m_seq)))
 			return -ECHILD;
 		if (!mounted)
