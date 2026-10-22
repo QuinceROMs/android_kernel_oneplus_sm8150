@@ -1841,7 +1841,7 @@ out:
 }
 
 #ifdef CONFIG_KSU_SUSFS_OPEN_REDIRECT
-extern int susfs_open_redirect_spoof_do_proc_readlink(struct inode *inode, char *tmp_buf, int buflen);
+extern int susfs_open_redirect_spoof_vfs_readlink(struct inode *inode, char __user *buffer, int buflen);
 #endif
 
 static int do_proc_readlink(struct path *path, char __user *buffer, int buflen)
@@ -1855,12 +1855,9 @@ static int do_proc_readlink(struct path *path, char __user *buffer, int buflen)
 
 #ifdef CONFIG_KSU_SUSFS_OPEN_REDIRECT
 	if (SUSFS_IS_INODE_OPEN_REDIRECT(path->dentry->d_inode)) {
-		if (!susfs_open_redirect_spoof_do_proc_readlink(path->dentry->d_inode, tmp, buflen)) {
-			len = strlen(tmp);
-			if (copy_to_user(buffer, tmp, len))
-				len = -EFAULT;
+		len = susfs_open_redirect_spoof_vfs_readlink(path->dentry->d_inode, buffer, buflen);
+		if (len != -ENOENT)
 			goto out;
-		}
 	}
 #endif
 
